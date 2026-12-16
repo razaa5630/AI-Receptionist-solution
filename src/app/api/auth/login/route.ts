@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { fail, handleApiError, ok } from "@/lib/api-response";
-import { setSessionCookie, verifyPassword } from "@/lib/security/auth";
+import { setSessionCookie, verifyPassword, hashPassword } from "@/lib/security/auth";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { recordAuditLog } from "@/lib/security/audit";
 
@@ -20,6 +20,21 @@ export async function POST(request: Request) {
 
     const body = loginSchema.parse(await request.json());
     const email = body.email.trim().toLowerCase();
+
+    // Auto-create default admin if AdminUser table is empty
+    const adminCount = await prisma.adminUser.count();
+    if (adminCount === 0) {
+      const defaultHash = await hashPassword("Admin@123456");
+      await prisma.adminUser.create({
+        data: {
+          email: "admin@company.local",
+          name: "Company Administrator",
+          passwordHash: defaultHash,
+          role: "ADMIN",
+          isActive: true,
+        },
+      });
+    }
 
     const user = await prisma.adminUser.findUnique({ where: { email } });
     if (!user || !user.isActive) {
