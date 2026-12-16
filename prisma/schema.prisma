@@ -1,0 +1,646 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum AdminRole {
+  ADMIN
+  STAFF
+  VIEWER
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallChannel {
+  PHONE
+  WEB_VOICE
+}
+
+enum CallStatus {
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  MISSED
+  FAILED
+  TRANSFERRED
+  CANCELLED
+}
+
+enum ConversationChannel {
+  PHONE
+  WEB_VOICE
+  WEB_CHAT
+  WHATSAPP
+  EMAIL
+}
+
+enum ConversationStatus {
+  ACTIVE
+  PAUSED_FOR_HUMAN
+  TRANSFERRED
+  RESOLVED
+  CLOSED
+}
+
+enum SenderType {
+  CUSTOMER
+  AI
+  STAFF
+  SYSTEM
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  FOLLOW_UP
+  CONVERTED
+  LOST
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  RESCHEDULED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum CalendarSyncStatus {
+  NOT_CONNECTED
+  SYNCED
+  PENDING
+  FAILED
+  FALLBACK_LOCAL
+}
+
+enum KnowledgeSourceType {
+  PDF
+  DOCX
+  TXT
+  CSV
+  XLSX
+  URL
+  FAQ
+  SERVICE
+}
+
+enum KnowledgeStatus {
+  PENDING
+  PROCESSING
+  INDEXED
+  FAILED
+}
+
+enum CallbackStatus {
+  PENDING
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         AdminRole @default(ADMIN)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  auditLogs    AuditLog[]
+}
+
+model StaffMember {
+  id                    String            @id @default(cuid())
+  name                  String
+  roleTitle             String
+  email                 String?           @unique
+  phone                 String?
+  transferNumber        String?
+  calendarId            String?
+  isAvailableForBooking Boolean           @default(true)
+  isAvailableForHandoff Boolean           @default(true)
+  isActive              Boolean           @default(true)
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  appointments          Appointment[]
+  assignedLeads         Lead[]
+  assignedTasks         Task[]
+  assignedCallbacks     CallbackRequest[]
+  conversations         Conversation[]
+}
+
+model CompanyProfile {
+  id          String   @id @default(cuid())
+  name        String
+  logoUrl     String?
+  industry    String?
+  description String?  @db.Text
+  website     String?
+  email       String?
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  postalCode  String?
+  country     String?
+  timezone    String   @default("America/New_York")
+  allowedDomains String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model BusinessService {
+  id              String        @id @default(cuid())
+  name            String
+  description     String?       @db.Text
+  category        String?
+  isProduct       Boolean       @default(false)
+  price           Decimal?      @db.Decimal(10, 2)
+  currency        String        @default("USD")
+  priceType       String        @default("FIXED") // FIXED, HOURLY, STARTING_AT, QUOTE
+  durationMinutes Int           @default(30)
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  appointments    Appointment[]
+
+  @@index([isActive])
+}
+
+model BusinessHours {
+  id        String   @id @default(cuid())
+  dayOfWeek Int      @unique // 0 = Sunday .. 6 = Saturday
+  openTime  String   // "09:00"
+  closeTime String   // "17:00"
+  isClosed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BusinessHoliday {
+  id          String   @id @default(cuid())
+  name        String
+  date        DateTime @db.Date
+  isRecurring Boolean  @default(false)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([date])
+}
+
+model BusinessPolicy {
+  id        String   @id @default(cuid())
+  title     String
+  category  String   @default("GENERAL")
+  content   String   @db.Text
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ReceptionistProfile {
+  id                   String   @id @default(cuid())
+  name                 String   @default("Ava")
+  personality          String   @default("Professional, warm, concise, and helpful") @db.Text
+  tone                 String   @default("PROFESSIONAL_FRIENDLY")
+  language             String   @default("en-US")
+  greeting             String   @default("Thank you for calling. How may I assist you today?") @db.Text
+  customInstructions   String?  @db.Text
+  fallbackMessage      String   @default("I want to make sure you get accurate help. Let me connect you with a team member or schedule a callback.") @db.Text
+  handoffMessage       String   @default("I am transferring you to a member of our team now. Please hold.") @db.Text
+  aiDisclosureEnabled  Boolean  @default(true)
+  aiDisclosureText     String   @default("I am the company's AI receptionist.")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model VoiceConfiguration {
+  id                       String   @id @default(cuid())
+  provider                 String   @default("VAPI") // VAPI, RETELL, OPENAI_REALTIME
+  assistantId              String?
+  voiceId                  String   @default("21m00Tcm4TlvDq8ikWAM")
+  voiceProvider            String   @default("11labs")
+  voiceGender              String?  @default("FEMALE")
+  accent                   String?  @default("American")
+  language                 String   @default("en-US")
+  aiModel                  String   @default("gpt-4o-mini")
+  speakingSpeed            Float    @default(1.0)
+  responseDelaySeconds     Float    @default(0.4)
+  interruptionSensitivity  Float    @default(0.5)
+  maxCallDurationSeconds   Int      @default(900)
+  recordingConsentRequired Boolean  @default(true)
+  recordingConsentMessage  String   @default("This call may be recorded for quality and service purposes.")
+  transferNumber           String?
+  callingHoursStart        String   @default("09:00")
+  callingHoursEnd          String   @default("19:00")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model VoiceProviderConnection {
+  id                   String    @id @default(cuid())
+  provider             String    @unique // VAPI, RETELL, OPENAI_REALTIME
+  isPrimary            Boolean   @default(false)
+  status               String    @default("NOT_CONNECTED") // CONNECTED, NOT_CONNECTED, ERROR
+  encryptedCredentials String?   @db.Text
+  lastCheckedAt        DateTime?
+  lastError            String?
+  metadata             Json?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+}
+
+model PhoneNumber {
+  id              String   @id @default(cuid())
+  number          String   @unique
+  provider        String   @default("VAPI")
+  providerPhoneId String?
+  friendlyName    String?
+  inboundEnabled  Boolean  @default(true)
+  outboundEnabled Boolean  @default(false)
+  transferNumber  String?
+  status          String   @default("NOT_CONNECTED")
+  metadata        Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Call {
+  id                 String           @id @default(cuid())
+  providerCallId     String?          @unique
+  provider           String           @default("VAPI")
+  direction          CallDirection    @default(INBOUND)
+  channel            CallChannel      @default(PHONE)
+  status             CallStatus       @default(RINGING)
+  fromNumber         String?
+  toNumber           String?
+  customerId         String?
+  customer           Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  conversationId     String?
+  conversation       Conversation?    @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  startedAt          DateTime         @default(now())
+  answeredAt         DateTime?
+  endedAt            DateTime?
+  durationSeconds    Int              @default(0)
+  responseTimeMs     Int?
+  summary            String?          @db.Text
+  sentiment          String?
+  aiHandled          Boolean          @default(true)
+  transferredToHuman Boolean          @default(false)
+  transferTarget     String?
+  endedReason        String?
+  cost               Decimal?         @db.Decimal(10, 4)
+  metadata           Json?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  transcripts        CallTranscript[]
+  recordings         CallRecording[]
+
+  @@index([status])
+  @@index([startedAt])
+  @@index([customerId])
+}
+
+model CallTranscript {
+  id         String   @id @default(cuid())
+  callId     String
+  call       Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  speaker    String   // AI, CUSTOMER, STAFF
+  text       String   @db.Text
+  timestamp  DateTime @default(now())
+  confidence Float?
+  createdAt  DateTime @default(now())
+
+  @@index([callId, timestamp])
+}
+
+model CallRecording {
+  id                  String   @id @default(cuid())
+  callId              String
+  call                Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  providerRecordingId String?
+  storageUrl          String?  @db.Text
+  durationSeconds     Int      @default(0)
+  consentObtained     Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  @@index([callId])
+}
+
+model Conversation {
+  id              String             @id @default(cuid())
+  channel         ConversationChannel @default(WEB_CHAT)
+  status          ConversationStatus @default(ACTIVE)
+  externalId      String?            @unique
+  customerId      String?
+  customer        Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  assignedStaffId String?
+  assignedStaff   StaffMember?       @relation(fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  aiPaused        Boolean            @default(false)
+  summary         String?            @db.Text
+  startedAt       DateTime           @default(now())
+  endedAt         DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  messages        Message[]
+  calls           Call[]
+
+  @@index([status])
+  @@index([customerId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderType     SenderType
+  content        String       @db.Text
+  toolCalls      Json?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Customer {
+  id                 String            @id @default(cuid())
+  name               String
+  phone              String?
+  normalizedPhone    String?           @unique
+  email              String?
+  normalizedEmail    String?           @unique
+  address            String?
+  requirements       String?           @db.Text
+  interestedServices String[]          @default([])
+  source             String            @default("PHONE_AI")
+  status             String            @default("ACTIVE")
+  notes              String?           @db.Text
+  consentToCall      Boolean           @default(true)
+  optOutCalling      Boolean           @default(false)
+  optOutAt           DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  calls              Call[]
+  conversations      Conversation[]
+  leads              Lead[]
+  appointments       Appointment[]
+  tasks              Task[]
+  callbackRequests   CallbackRequest[]
+
+  @@index([name])
+}
+
+model Lead {
+  id                String       @id @default(cuid())
+  customerId        String
+  customer          Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  title             String
+  status            LeadStatus   @default(NEW)
+  source            String       @default("AI_RECEPTIONIST")
+  interestedService String?
+  estimatedValue    Decimal?     @db.Decimal(10, 2)
+  assignedStaffId   String?
+  assignedStaff     StaffMember? @relation(fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  followUpAt        DateTime?
+  notes             String?      @db.Text
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  tasks             Task[]
+
+  @@index([status])
+  @@index([customerId])
+}
+
+model Appointment {
+  id                 String             @id @default(cuid())
+  customerId         String
+  customer           Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  serviceId          String?
+  service            BusinessService?   @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  staffId            String?
+  staff              StaffMember?       @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  title              String
+  startTime          DateTime
+  endTime            DateTime
+  status             AppointmentStatus  @default(SCHEDULED)
+  notes              String?            @db.Text
+  googleEventId      String?
+  calendarSyncStatus CalendarSyncStatus @default(NOT_CONNECTED)
+  reminderSentAt     DateTime?
+  confirmationSentAt DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([startTime, endTime])
+  @@index([staffId, startTime])
+  @@index([customerId])
+  @@index([status])
+}
+
+model CalendarConnection {
+  id              String    @id @default(cuid())
+  provider        String    @unique @default("GOOGLE_CALENDAR")
+  calendarId      String?
+  calendarName    String?
+  accountEmail    String?
+  encryptedTokens String?   @db.Text
+  status          String    @default("NOT_CONNECTED") // CONNECTED, NOT_CONNECTED, ERROR
+  fallbackPolicy  String    @default("BOOK_LOCAL_AND_NOTIFY") // BOOK_LOCAL_AND_NOTIFY, REJECT_IF_UNAVAILABLE
+  lastSyncedAt    DateTime?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model KnowledgeDocument {
+  id            String              @id @default(cuid())
+  title         String
+  sourceType    KnowledgeSourceType
+  sourceUrl     String?
+  fileName      String?
+  mimeType      String?
+  rawContent    String?             @db.Text
+  status        KnowledgeStatus     @default(PENDING)
+  errorMessage  String?             @db.Text
+  chunkCount    Int                 @default(0)
+  lastIndexedAt DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  chunks        KnowledgeChunk[]
+
+  @@index([status])
+}
+
+model KnowledgeChunk {
+  id         String                      @id @default(cuid())
+  documentId String
+  document   KnowledgeDocument           @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex Int
+  content    String                      @db.Text
+  tokenCount Int                         @default(0)
+  embedding  Unsupported("vector(1536)")?
+  metadata   Json?
+  createdAt  DateTime                    @default(now())
+
+  @@index([documentId])
+}
+
+model FAQ {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String   @db.Text
+  category  String   @default("GENERAL")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Integration {
+  id              String    @id @default(cuid())
+  type            String    @unique // OPENAI, VAPI, TWILIO, GOOGLE_CALENDAR, EMAIL, WHATSAPP
+  name            String
+  status          String    @default("NOT_CONNECTED")
+  encryptedConfig String?   @db.Text
+  settings        Json?
+  lastCheckedAt   DateTime?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  type      String    // BOOKING_CONFIRMATION, REMINDER, HANDOFF_ALERT, MISSED_CALL, DAILY_REPORT
+  channel   String    // EMAIL, WHATSAPP, IN_APP
+  recipient String
+  subject   String?
+  content   String    @db.Text
+  status    String    @default("PENDING") // PENDING, SENT, FAILED
+  sentAt    DateTime?
+  error     String?   @db.Text
+  metadata  Json?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Task {
+  id              String       @id @default(cuid())
+  title           String
+  description     String?      @db.Text
+  dueAt           DateTime?
+  status          String       @default("OPEN") // OPEN, IN_PROGRESS, COMPLETED, CANCELLED
+  priority        String       @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  assignedStaffId String?
+  assignedStaff   StaffMember? @relation(fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  customerId      String?
+  customer        Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  leadId          String?
+  lead            Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([status])
+}
+
+model CallbackRequest {
+  id              String         @id @default(cuid())
+  customerId      String?
+  customer        Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  callerName      String
+  callerPhone     String
+  reason          String         @db.Text
+  urgency         String         @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
+  preferredTime   String?
+  status          CallbackStatus @default(PENDING)
+  assignedStaffId String?
+  assignedStaff   StaffMember?   @relation(fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  notes           String?        @db.Text
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([status])
+}
+
+model BackgroundJob {
+  id             String    @id @default(cuid())
+  jobType        String
+  queueName      String    @default("default")
+  payload        Json
+  idempotencyKey String?   @unique
+  status         JobStatus @default(PENDING)
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3)
+  lastError      String?   @db.Text
+  scheduledFor   DateTime  @default(now())
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, scheduledFor])
+}
+
+model WebhookEvent {
+  id             String    @id @default(cuid())
+  provider       String
+  eventId        String?
+  eventType      String
+  payload        Json
+  signatureValid Boolean   @default(false)
+  status         String    @default("RECEIVED") // RECEIVED, PROCESSED, FAILED, IGNORED
+  error          String?   @db.Text
+  processedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([provider, eventId])
+  @@index([provider, eventType])
+}
+
+model AuditLog {
+  id         String     @id @default(cuid())
+  actorId    String?
+  actor      AdminUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorEmail String?
+  action     String
+  resource   String
+  resourceId String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime   @default(now())
+
+  @@index([resource, createdAt])
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String   @db.Text
+  category    String   @default("GENERAL")
+  isEncrypted Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
