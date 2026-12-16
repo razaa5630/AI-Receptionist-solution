@@ -4,8 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "vercel-build": "prisma generate && tsx scripts/db-setup.ts && next build",
+    "build": "prisma generate && node scripts/db-setup.mjs && next build",
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "eslint",
@@ -32,10 +31,12 @@
     "nodemailer": "^6.10.0",
     "openai": "^4.95.0",
     "pdf-parse": "^1.1.1",
+    "prisma": "^6.6.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "recharts": "^2.15.2",
     "tailwind-merge": "^3.2.0",
+    "tsx": "^4.19.3",
     "twilio": "^5.5.1",
     "xlsx": "^0.18.5",
     "zod": "^3.24.2"
@@ -50,9 +51,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
-    "prisma": "^6.6.0",
     "tailwindcss": "4.3.3",
-    "tsx": "^4.19.3",
     "typescript": "^5",
     "vitest": "^3.1.1"
   }
